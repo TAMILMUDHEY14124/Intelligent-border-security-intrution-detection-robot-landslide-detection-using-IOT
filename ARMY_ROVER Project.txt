@@ -1,0 +1,203 @@
+// ARMY_ROVER (TAMIL/PAVI/PRADEEPA)
+#include <SoftwareSerial.h>
+#include <Wire.h>
+#include <LiquidCrystal_I2C.h>
+
+// LCD I2C: address 0x27, 16x2 display
+LiquidCrystal_I2C lcd(0x27, 16, 2);
+
+// Bluetooth: RX = 6, TX = 7
+SoftwareSerial mySerial(6, 7);
+
+// Sensor pins
+const int soundSensor = A0;
+const int flameSensor = 2;
+const int waterSensor = A1;
+const int vibrationSensor = A2;
+const int pirSensor = 3;
+const int irSensor = 4; // IR sensor
+
+// Motor pins
+const int leftMotor1 = 10;
+const int leftMotor2 = 11;
+const int rightMotor3 = 12;
+const int rightMotor4 = 13;
+
+// Alert flags
+bool soundSent = false;
+bool flameSent = false;
+bool waterSent = false;
+bool vibrationSent = false;
+bool pirSent = false;
+bool obstacleSent = false;
+
+// Track if default message is already displayed
+bool isMonitoringDisplayed = false;
+
+void setup() {
+  Serial.begin(9600);
+  mySerial.begin(9600);
+
+  lcd.init();
+  lcd.backlight();
+
+  // Show initial name message with scrolling
+  scrollMessage("PRADEEPA, PAVI, TAMIL");
+  delay(1000);
+
+  // Display default screen
+  showDefaultScreen();
+
+  // Pin setup
+  pinMode(flameSensor, INPUT);
+  pinMode(pirSensor, INPUT);
+  pinMode(irSensor, INPUT);
+
+  pinMode(leftMotor1, OUTPUT);
+  pinMode(leftMotor2, OUTPUT);
+  pinMode(rightMotor3, OUTPUT);
+  pinMode(rightMotor4, OUTPUT);
+
+  stopMotor(); // Stop motors initially
+}
+
+void loop() {
+  int soundValue = analogRead(soundSensor);
+  int flameValue = digitalRead(flameSensor);
+  int waterValue = analogRead(waterSensor);
+  int vibrationValue = analogRead(vibrationSensor);
+  int pirValue = digitalRead(pirSensor);
+  int irValue = digitalRead(irSensor);
+
+  // SOUND
+  if (soundValue > 500 && !soundSent) {
+    sendAlert("SOUND");
+    soundSent = true;
+  } else if (soundValue <= 500) soundSent = false;
+
+  // FLAME
+  if (flameValue == LOW && !flameSent) {
+    sendAlert("FIRE");
+    flameSent = true;
+  } else if (flameValue == HIGH) flameSent = false;
+
+  // WATER/GAS
+  if (waterValue > 500 && !waterSent) {
+    sendAlert("LIQUID GAS");
+    waterSent = true;
+  } else if (waterValue <= 500) waterSent = false;
+
+  // VIBRATION
+  if (vibrationValue > 40 && !vibrationSent) {
+    sendAlert("VIBRATION");
+    vibrationSent = true;
+  } else if (vibrationValue <= 40) vibrationSent = false;
+
+  // PIR
+  if (pirValue == HIGH && !pirSent) {
+    sendAlert("INTRUDER");
+    pirSent = true;
+  } else if (pirValue == LOW) pirSent = false;
+
+  // IR OBSTACLE
+  if (irValue == LOW && !obstacleSent) {
+    sendAlert("OBSTACLE");
+    obstacleSent = true;
+  } else if (irValue == HIGH) obstacleSent = false;
+
+  // Bluetooth command handling
+  if (mySerial.available()) {
+    char command = mySerial.read();
+    executeCommand(command);
+  }
+
+  // Show default message if no alert on screen
+  if (!isMonitoringDisplayed) {
+    showDefaultScreen();
+  }
+
+  delay(50); // Quick loop
+}
+
+// Scroll message once
+void scrollMessage(String message) {
+  lcd.clear();
+  for (int i = 0; i < message.length(); i++) {
+    lcd.setCursor(0, 1);
+    lcd.print(message.substring(i));
+    delay(300);
+    lcd.clear();
+    lcd.setCursor(0, 0);
+    lcd.print("  ARMY ROVER  ");
+  }
+}
+
+// Default screen
+void showDefaultScreen() {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("  ARMY ROVER  ");
+  lcd.setCursor(0, 1);
+  lcd.print(" MONITORING...");
+  isMonitoringDisplayed = true;
+}
+
+// Send alert to LCD and Bluetooth
+void sendAlert(String msg) {
+  lcd.clear();
+  lcd.setCursor(0, 0);
+  lcd.print("  ARMY ROVER  ");
+  lcd.setCursor(0, 1);
+  lcd.print(msg);
+  mySerial.println(msg);
+  delay(1500);
+  isMonitoringDisplayed = false; // Force re-display of default screen
+}
+
+// Bluetooth movement control
+void executeCommand(char cmd) {
+  switch (cmd) {
+    case 'F': forwardMotor(); break;
+    case 'B': reverseMotor(); break;
+    case 'L': turnLeftMotor(); break;
+    case 'R': turnRightMotor(); break;
+    case 'S': stopMotor(); break;
+    default: mySerial.println("valid Command"); break;
+  }
+}
+
+// Motor functions
+void forwardMotor() {
+  digitalWrite(leftMotor1, HIGH);
+  digitalWrite(leftMotor2, LOW);
+  digitalWrite(rightMotor3, HIGH);
+  digitalWrite(rightMotor4, LOW);
+}
+
+void reverseMotor() {
+  digitalWrite(leftMotor1, LOW);
+  digitalWrite(leftMotor2, HIGH);
+  digitalWrite(rightMotor3, LOW);
+  digitalWrite(rightMotor4, HIGH);
+}
+
+void turnLeftMotor() {
+  digitalWrite(leftMotor1, LOW);
+  digitalWrite(leftMotor2, HIGH);
+  digitalWrite(rightMotor3, HIGH);
+  digitalWrite(rightMotor4, LOW);
+}
+
+void turnRightMotor() {
+  digitalWrite(leftMotor1, HIGH);
+  digitalWrite(leftMotor2, LOW);
+  digitalWrite(rightMotor3, LOW);
+  digitalWrite(rightMotor4, HIGH);
+}
+
+void stopMotor() {
+  digitalWrite(leftMotor1, LOW);
+  digitalWrite(leftMotor2, LOW);
+  digitalWrite(rightMotor3, LOW);
+  digitalWrite(rightMotor4, LOW);
+}
